@@ -1,0 +1,167 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1F3A5F"><link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><title>Algo Révision</title>
+<style>
+:root{--bg:#fff;--fg:#1d2733;--b:#c5cdd6;--g:#eef1f5;--p:#1F3A5F;--er:#c0392b;--wa:#c98a00;--card:#f6f8fb}
+@media(prefers-color-scheme:dark){:root{--bg:#141a22;--fg:#e6ebf1;--b:#33404e;--g:#1c2530;--p:#7fb0ff;--er:#ff7b6b;--wa:#f0b840;--card:#1a222c}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-bottom:1px solid var(--b)}h1{font-size:18px;margin:0;color:var(--p)}
+nav button{background:none;border:0;color:var(--fg);padding:6px 10px;font:inherit;border-radius:6px}nav .on{background:var(--p);color:var(--bg)}
+main{padding:10px 12px;max-width:760px;margin:auto}
+.chips{display:flex;gap:6px;overflow-x:auto;margin-bottom:8px}.chips button{flex:none;font:13px monospace;padding:5px 9px;border:1px solid var(--b);background:var(--g);color:var(--fg);border-radius:6px}
+.ew{display:flex;border:1px solid var(--b);border-radius:8px;overflow:hidden;height:44vh}
+#g{width:40px;overflow:hidden;text-align:right;padding:8px 4px;background:var(--g);font:13px/20px monospace;user-select:none}#g div{height:20px;color:#8896a5}#g .err{background:var(--er);color:#fff}#g .warn{background:var(--wa);color:#000}
+#c{flex:1;border:0;resize:none;padding:8px;font:13px/20px monospace;white-space:pre;overflow:auto;background:var(--bg);color:var(--fg);outline:0}
+.go{width:100%;margin:10px 0;padding:12px;font:600 16px inherit;background:var(--p);color:var(--bg);border:0;border-radius:8px}
+#sum{margin:4px 0 10px}.iss{border:1px solid var(--b);border-left:5px solid var(--er);background:var(--card);border-radius:8px;padding:8px 10px;margin-bottom:10px}.iss.warn{border-left-color:var(--wa)}
+.iss .h{display:flex;justify-content:space-between}.iss code{display:block;font-size:13px;background:var(--g);padding:4px 6px;border-radius:4px;margin:4px 0;overflow-x:auto;white-space:pre}.iss p{margin:4px 0}.q{color:var(--p);font-weight:600}
+.iss button{margin:4px 6px 0 0;padding:6px 10px;font:13px inherit;border:1px solid var(--b);background:var(--bg);color:var(--fg);border-radius:6px}
+details{border:1px solid var(--b);background:var(--card);border-radius:8px;padding:8px 10px;margin-bottom:8px}summary{font-weight:600;color:var(--p)}details.hl{outline:2px solid var(--wa)}small{opacity:.7}
+</style></head><body>
+<header><h1>Algo Révision</h1><nav><button id="t1" class="on">Éditeur</button><button id="t2">Cours</button></nav></header>
+<main id="ed"><div class="chips"><button data-i="&lt;-">&lt;-</button><button data-i="&lt;>">&lt;></button><button data-i="&lt;=">&lt;=</button><button data-i=">=">>=</button><button data-i="si () alors&#10;  &#10;finsi">si</button><button data-i="tant que () faire&#10;  &#10;fintantque">tant que</button></div>
+<div class="ew"><div id="g"></div><textarea id="c" wrap="off" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="algorithme exemple&#10;variables&#10;  a : entier&#10;Debut&#10;  lire(a)&#10;Fin"></textarea></div>
+<button class="go" id="run">Vérifier (mode révision)</button><div id="sum"></div><div id="res"></div></main>
+<main id="co" hidden></main>
+<script>
+//A1
+const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const KWS=['algorithme','variables','debut','fin','constante','lire','ecrire','si','alors','sinonsi','sinon','finsi','tantque','faire','fintantque'];
+const TYPES=['entier','reel','chaine','booleen','caractere'];
+const CMP={'=':'<>','<>':'=','<':'>=','>=':'<','>':'<=','<=':'>'};
+const RX=/^(.+?)(<=|>=|<>|=|<|>)(.+)$/;
+function lev(a,b){const d=[];for(let i=0;i<=a.length;i++){d[i]=[i];for(let j=1;j<=b.length;j++)d[i][j]=i?Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]==b[j-1]?0:1)):j}return d[a.length][b.length]}
+function stripC(l){let q=false;for(let i=0;i<l.length;i++){const h=l[i];if(h=='"')q=!q;else if(!q&&h=='/'&&l[i+1]=='/')return l.slice(0,i)}return l}
+function splitArgs(s){const a=[];let d=0,q=false,cur='';for(const h of s){if(h=='"')q=!q;if(!q){if(h=='(')d++;if(h==')')d--;if(h==','&&!d){a.push(cur);cur='';continue}}cur+=h}a.push(cur);return a}
+const bal=s=>{let d=0,q=false;for(const h of s){if(h=='"')q=!q;else if(!q){if(h=='(')d++;else if(h==')')d--;if(d<0)return false}}return !d};
+const quotesOk=s=>(s.match(/"/g)||[]).length%2==0;
+function analyze(src){
+const I=[],add=(line,level,what,q,notion)=>I.push({line,level,what,q,notion});
+const L=src.replace(/[“”«»]/g,'"').split('\n');
+const D={},inited=new Set(),maybe=new Set(),W={},st=[];let phase='head',saw={a:0,d:0,f:0};
+const isInit=v=>inited.has(v)||st.some(f=>f.inits.has(v));
+const setInit=(v,n,kind)=>{(st.length?st[st.length-1].inits:inited).add(v);st.forEach(f=>f.t=='tq'&&f.as.add(v));W[v]={line:n,kind,read:false}};
+const typeOf=e=>{e=e.trim();if(/^"[^"]*"$/.test(e))return'chaine';if(/^-?\d+$/.test(e))return'entier';if(/^-?\d+\.\d+$/.test(e))return'reel';const d=D[norm(e)];return d?d.type:null};
+const align=(n,ind,f,w)=>{if(ind==f.ind)return;const g=st.slice(0,-1).reverse().find(x=>x.ind==ind&&(w=='fintantque'?x.t=='tq':x.t=='si'));if(g)add(n,'warn',`« ${w} » est aligné avec le bloc de la ligne ${g.line}, mais il se rattache à celui de la ligne ${f.line}, encore ouvert.`,`Un bloc n'a-t-il pas été fermé trop tard (ou jamais) avant cette ligne ?`,'finsi')};
+const chkExpr=(e,n)=>{
+ if(!quotesOk(e)){add(n,'err','Guillemets non fermés.','Chaque texte commence et finit par un guillemet : où se ferme celui-ci ?','texte');return[]}
+ if(!bal(e))add(n,'err','Parenthèses mal équilibrées.','Y a-t-il autant de « ( » que de « ) » ?','structure');
+ const vars=[],seen=new Set();
+ (e.replace(/"[^"]*"/g,' ').match(/[A-Za-z_\u00C0-\u024F][\w\u00C0-\u024F]*/g)||[]).forEach(w=>{
+  const k=norm(w);if(['div','mod','et','ou','non','vrai','faux'].includes(k)||seen.has(k))return;seen.add(k);
+  if(!D[k]){add(n,'err',`« ${w} » n'est pas une variable déclarée.`,`Est-ce une variable oubliée dans la déclaration, ou du texte sans guillemets ?`,'variables');return}
+  vars.push(k);if(W[k])W[k].read=true;
+  if(!isInit(k)){if(maybe.has(k))add(n,'warn',`« ${w} » n'a de valeur que si un bloc (si ou boucle) s'est exécuté avant.`,`Et si ce bloc ne s'exécute jamais, que contient « ${w} » ?`,'init');else add(n,'err',`« ${w} » est utilisée sans avoir reçu de valeur.`,`Quelle instruction donne sa première valeur à « ${w} », et est-elle placée avant ?`,'init')}});
+ return vars};
+const chkCond=(c,n)=>{
+ if(c.includes('<-'))add(n,'err','Une affectation (<-) apparaît dans une condition.','Dans une condition, quel symbole sert à comparer ?','affect');
+ else if(!/(<=|>=|<>|=|<|>)/.test(c))add(n,'err','La condition ne contient aucune comparaison.','Quelle question vrai/faux poses-tu ici, avec quel opérateur ?','conditions');
+ const p=c.split(/(<=|>=|<>|=|<|>)/);
+ if(p.length==3){const a=typeOf(p[0]),b=typeOf(p[2]);if(a&&b&&((a=='chaine')!=(b=='chaine')))add(n,'err','Tu compares un texte avec un nombre.','Les deux côtés ont-ils le même type ?','types')}
+ return chkExpr(c,n)};
+for(let i=0;i<L.length;i++){
+ const n=i+1,ind=L[i].match(/^[ \t]*/)[0].replace(/\t/g,'    ').length,t=stripC(L[i]).trim();if(!t)continue;
+ const lw=norm(t),w=lw.split(/[\s(:,<=]/)[0];let m;
+ if(phase=='head'){
+  if(w=='algorithme'){saw.a=1;if(!/^algorithme\s+\S/.test(lw))add(n,'warn',`L'algorithme n'a pas de nom.`,`Comment s'appelle ce que tu construis ?`,'structure');continue}
+  if(w=='variables')continue;
+  if(w=='debut'){phase='body';saw.d=1;continue}
+  m=t.match(/^constante\s+(\w+)\s*:\s*(\w+)\s*<-\s*(.+)$/i);
+  if(m){D[norm(m[1])]={type:norm(m[2]),line:n};inited.add(norm(m[1]));continue}
+  if(['lire','ecrire','si','tant','tantque'].includes(w)||(/<-/.test(t)&&!/:/.test(t))){add(n,'err','Le mot « Debut » est introuvable avant cette ligne.','Où commence le corps de l\'algorithme ?','structure');phase='body';saw.d=1}
+  else{m=t.match(/^([^:]+):\s*([A-Za-z\u00C0-\u024F]+)\s*(<-.*)?$/);
+   if(!m){add(n,'err','Ligne non reconnue dans la zone de déclaration.','Une déclaration a la forme « noms : type ». La tienne y ressemble-t-elle ?','variables');continue}
+   const ty=norm(m[2]);if(!TYPES.includes(ty))add(n,'err',`Type inconnu : « ${m[2]} ».`,'Quels types connais-tu ?','types');
+   m[1].split(',').forEach(nm=>{nm=nm.trim();const k=norm(nm);
+    if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(nm))add(n,'err',`Nom de variable invalide : « ${nm} » (accent, espace ou caractère spécial).`,'Quelles sont les règles pour nommer une variable ?','nommage');
+    if(D[k])add(n,'err',`« ${nm} » est déclarée deux fois.`,'Une boîte peut-elle porter deux fois le même nom ?','variables');
+    D[k]={type:ty,line:n};if(m[3])inited.add(k)});continue}}
+ if(saw.f){add(n,'warn','Du code après « Fin ».','Cette ligne sera-t-elle exécutée ?','structure');continue}
+ if(lw=='fin'){saw.f=1;continue}
+ if(w=='debut'){add(n,'err','« Debut » apparaît deux fois.','Combien de corps un algorithme a-t-il ?','structure');continue}
+ if(w=='lire'){m=t.match(/^lire\s*\((.*)\)\s*$/i);
+  if(!m){add(n,'err','Instruction « lire » mal écrite.','Quelle est la forme exacte de lire ? Où vont les parenthèses ?','lire');continue}
+  const a=m[1].trim(),k=norm(a);
+  if(a.includes('"')){add(n,'err',`lire(${a}) : tu lis dans un texte (guillemets), pas dans une variable.`,'Dans quelle boîte la valeur tapée doit-elle être rangée ?','lire');continue}
+  if(!/^[A-Za-z_]\w*$/.test(a)||!D[k]){add(n,'err',`« ${a} » n'est pas une variable déclarée.`,'Où as-tu déclaré cette boîte ?','variables');continue}
+  if(W[k]&&!W[k].read&&W[k].kind=='aff')add(n,'warn',`lire(${a}) écrase la valeur donnée ligne ${W[k].line}, qui n'a jamais été utilisée.`,'Cette première valeur servait-elle à quelque chose ? Faut-il une autre boîte ?','lire');
+  setInit(k,n,'lire');continue}
+ if(w=='ecrire'){m=t.match(/^ecrire\s*\((.*)\)\s*$/i);
+  if(!m){add(n,'err','Instruction « ecrire » mal écrite (parenthèse fermante ou guillemets).','Vérifie la forme ecrire( ... ) : tout est-il bien fermé ?','ecrire');continue}
+  if(!quotesOk(m[1])){add(n,'err','Guillemets non fermés.','Chaque texte commence et finit par un guillemet : où se ferme celui-ci ?','texte');continue}
+  splitArgs(m[1]).forEach(a=>{a=a.trim();if(a&&!/^"[^"]*"$/.test(a))chkExpr(a,n)});continue}
+ if(!['si','sinonsi','sinon','tant','tantque'].includes(w)){
+  if(/^[A-Za-z_]\w*\s*=(?!=)/.test(t)&&!KWS.includes(w)){add(n,'err','Un « = » est utilisé pour donner une valeur.','Quel symbole range une valeur dans une variable ? À quoi sert « = » ?','affect');continue}
+  m=t.match(/^(.+?)\s*<-\s*(.*)$/);
+  if(m){const l=m[1].trim(),k=norm(l);
+   if(!/^[A-Za-z_]\w*$/.test(l)){add(n,'err',`À gauche de <- il faut une variable, pas « ${l} ».`,'Dans quelle boîte ranges-tu le résultat ?','affect');continue}
+   if(!D[k]){add(n,'err',`« ${l} » n'est pas une variable déclarée.`,'Où déclares-tu cette boîte ?','variables');continue}
+   if(!m[2].trim()){add(n,'err','Rien à droite de <-.','Quelle valeur veux-tu ranger ?','affect');continue}
+   chkExpr(m[2],n);const a=D[k].type,b=typeOf(m[2]);
+   if(b&&((a=='chaine')!=(b=='chaine')))add(n,'err',`« ${l} » est de type ${a} mais tu lui donnes un ${b}.`,`Une boîte de type ${a} peut-elle contenir cela ?`,'types');
+   else if(a=='entier'&&(b=='reel'||m[2].replace(/"[^"]*"/g,'').includes('/')))add(n,'warn',`« ${l} » est entière mais la valeur peut avoir une virgule.`,`Que se passe-t-il si le résultat n'est pas un entier ?`,'types');
+   setInit(k,n,'aff');continue}}
+ if(w=='si'||w=='sinonsi'||/^sinon\s+si\b/.test(lw)){const e=w=='si';let r=t.replace(/^(sinon\s*si|si)/i,'').trim();
+  if(!/alors\s*$/i.test(r))add(n,'err','« alors » manque en fin de ligne.','Comment l\'ordinateur sait-il où commence le bloc ?','conditions');else r=r.replace(/alors\s*$/i,'').trim();
+  if(!r)add(n,'err','Condition vide.','Quelle question vrai/faux poses-tu ?','conditions');else chkCond(r,n);
+  const nc=norm(r).replace(/[\s()]/g,'');
+  if(e){st.push({t:'si',line:n,ind,conds:[nc],inits:new Set(),els:0});continue}
+  const f=st[st.length-1];
+  if(!f||f.t!='si'){add(n,'err','« sinonsi » sans « si » ouvert juste avant.','À quel si ce bloc se rattache-t-il ?','conditions');continue}
+  align(n,ind,f,'sinonsi');if(f.els)add(n,'err','« sinonsi » après un « sinon ».','Un « sinon » n\'est-il pas toujours le dernier choix ?','sinon');
+  if(f.conds.length==1){const a=nc.match(RX),b=f.conds[0].match(RX);if(a&&b&&a[1]==b[1]&&a[3]==b[3]&&CMP[a[2]]==b[2])add(n,'warn',`Cette condition est exactement le contraire de celle du « si » ligne ${f.line}.`,'Quel mot-clé évite de réécrire le contraire ?','sinon')}
+  f.conds.push(nc);continue}
+ if(w=='sinon'){const f=st[st.length-1];
+  if(!f||f.t!='si'){add(n,'err','« sinon » sans « si » ouvert juste avant.','À quel si ce bloc se rattache-t-il ?','sinon');continue}
+  align(n,ind,f,'sinon');if(f.els)add(n,'err','Deuxième « sinon » pour le même si.','Combien de « sinon » un si peut-il avoir ?','sinon');f.els=1;continue}
+ if(/^fin\s*si$/.test(lw)){const f=st[st.length-1];
+  if(!f){add(n,'err','« finsi » sans « si » à fermer.','Quel si cherches-tu à fermer ?','finsi');continue}
+  if(f.t!='si'){add(n,'err',`« finsi » alors que la boucle de la ligne ${f.line} est encore ouverte.`,'Quel bloc doit se fermer en premier ?','finsi');continue}
+  align(n,ind,f,'finsi');st.pop();f.inits.forEach(v=>maybe.add(v));continue}
+ if(/^tant\s*que\b/.test(lw)){let r=t.replace(/^tant\s*que/i,'').trim();
+  if(!/faire\s*$/i.test(r))add(n,'err','« faire » manque en fin de ligne.','Quel mot-clé ouvre le bloc répété ?','boucle');else r=r.replace(/faire\s*$/i,'').trim();
+  st.push({t:'tq',line:n,ind,cv:r?chkCond(r,n):[],as:new Set(),inits:new Set()});continue}
+ if(/^fin\s*tant\s*que$/.test(lw)){const f=st[st.length-1];
+  if(!f){add(n,'err','« fintantque » sans boucle ouverte.','Quelle boucle cherches-tu à fermer ?','boucle');continue}
+  if(f.t!='tq'){add(n,'err',`« fintantque » alors que le si de la ligne ${f.line} est encore ouvert.`,'Quel finsi manque avant celui-ci ?','finsi');continue}
+  align(n,ind,f,'fintantque');st.pop();
+  if(f.cv.length&&!f.cv.some(v=>f.as.has(v)))add(f.line,'err',`Boucle possiblement infinie : aucune variable de la condition (${f.cv.join(', ')}) n'est modifiée dans la boucle.`,'Qu\'est-ce qui, dans le corps de la boucle, peut rendre la condition fausse ?','infinie');
+  f.inits.forEach(v=>maybe.add(v));continue}
+ const near=KWS.map(k=>[lev(w,k),k]).sort((a,b)=>a[0]-b[0])[0];
+ add(n,'err',near[0]<=2&&w.length>2?`Mot « ${w} » non reconnu : voulais-tu écrire « ${near[1]} » ?`:`Ligne non reconnue : « ${t.slice(0,40)} ».`,'Cette ligne correspond-elle à une instruction du cours (lire, ecrire, <-, si, tant que) ?','structure')}
+st.forEach(f=>add(f.line,'err',`${f.t=='si'?'Ce « si »':'Cette boucle'} est ouvert(e) mais jamais fermé(e).`,'Quel mot-clé ferme ce bloc, et où doit-il se placer ?',f.t=='si'?'finsi':'boucle'));
+if(src.trim()){if(!saw.a)add(1,'warn','La ligne « algorithme nom » est absente.','Comment nommes-tu ton algorithme ?','structure');if(!saw.d)add(1,'err','« Debut » est absent.','Où commence le corps ?','structure');if(!saw.f)add(L.length,'err','« Fin » est absent.','Comment l\'algorithme se termine-t-il ?','structure')}
+return I.sort((a,b)=>a.line-b.line)}
+//A2
+const CARDS={
+structure:['Structure d\'un algorithme','Nom (algorithme), déclarations (variables), puis Debut ... Fin. Une instruction par ligne. L\'ordinateur lit de haut en bas, une instruction à la fois.',1],
+nommage:['Nommer une variable','Pas d\'accent, pas d\'espace, pas de caractère spécial : utilise le tiret bas. Choisis un nom clair et écris-le toujours de la même façon.',3],
+variables:['Variables et déclaration','Une variable est une boîte nommée : un nom, un type, une valeur. On la déclare avant Debut sous la forme « noms : type ». Utiliser un nom non déclaré est une erreur.',3],
+types:['Les types','entier (sans virgule), reel (avec virgule), chaine (texte entre guillemets), booleen (vrai/faux). Une boîte ne reçoit que des valeurs de son type, et on ne compare que des choses de même type.',3],
+init:['Initialisation','Une variable jamais remplie contient une valeur imprévisible. Remplis-la (lire ou <-) avant toute lecture, sur tous les chemins possibles : un bloc si ou une boucle peut ne jamais s\'exécuter.',3],
+lire:['lire','lire(a) : la valeur tapée va dans la boîte a. On lit dans une variable, sans guillemets. L\'ancienne valeur est écrasée : garde une donnée importante dans une autre boîte.',4],
+ecrire:['ecrire','Texte entre guillemets = affiché tel quel ; sans guillemets = contenu de la variable. Sépare les éléments par des virgules et ferme la parenthèse.',4],
+texte:['Les guillemets','Un texte commence et finit par un guillemet. Un nombre impair de guillemets sur une ligne est toujours une erreur.',4],
+affect:['Affectation et comparaison','<- donne une valeur (action) ; = compare dans une condition (question). On calcule à droite, on range à gauche : x <- x + 1.',4],
+operateurs:['DIV et MOD','DIV = quotient entier, MOD = reste. 3725 DIV 3600 = 1 et 3725 MOD 3600 = 125. Pour découper un temps, un calcul suffit : pas de boucle.',5],
+suivi:['Tableau de suivi','Une colonne par variable, une ligne par instruction. Exécute ton code à la main sur 3 cas : normal, mauvais, limite (0, seuil, maximum).',6],
+conditions:['Conditions','si (condition) alors ... sinonsi ... sinon ... finsi. La condition est une question vrai/faux avec un opérateur de comparaison (= <> < > <= >=). Les tests se font dans l\'ordre ; le premier vrai gagne.',7],
+sinon:['sinon et sinonsi','sinon couvre tous les autres cas et vient en dernier, une seule fois. Si ta condition est exactement le contraire de la précédente, un sinonsi est inutile.',7],
+finsi:['Fermer les blocs','Chaque si a son finsi, chaque tant que son fintantque. On ferme de l\'intérieur vers l\'extérieur. L\'ordinateur ne lit pas l\'indentation : c\'est la place du finsi qui décide du rattachement.',7],
+boucle:['Boucle tant que','tant que (condition) faire ... fintantque. La condition est testée avant chaque tour. Compteur : initialiser, tester, incrémenter. Deux conditions d\'arrêt se combinent avec et.',8],
+infinie:['Boucle infinie','Si rien dans le corps ne modifie les variables de la condition, elle ne devient jamais fausse. Demande-toi : qu\'est-ce qui l\'arrête, et qui modifie cette chose ?',8]};
+const $=s=>document.querySelector(s),c=$('#c'),g=$('#g');let marks={};
+const esc=s=>s.replace(/[&<>"]/g,h=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[h]));
+function gut(){const n=c.value.split('\n').length;g.innerHTML=Array.from({length:n},(_,i)=>`<div class="${marks[i+1]||''}">${i+1}</div>`).join('');g.scrollTop=c.scrollTop}
+c.addEventListener('input',()=>{marks={};gut();try{localStorage.setItem('algo_code',c.value)}catch(e){}});c.addEventListener('scroll',()=>g.scrollTop=c.scrollTop);
+try{c.value=localStorage.getItem('algo_code')||''}catch(e){}gut();
+document.querySelector('.chips').onclick=e=>{const i=e.target.dataset.i;if(i==null)return;c.setRangeText(i,c.selectionStart,c.selectionEnd,'end');c.focus();c.dispatchEvent(new Event('input'))};
+$('#co').innerHTML='<p>Les notions du cours. Les erreurs détectées te renvoient ici.</p>'+Object.entries(CARDS).map(([k,v])=>`<details id="k-${k}"><summary>${v[0]}</summary><p>${esc(v[1])}</p><small>Cours PDF, section ${v[2]}</small></details>`).join('');
+function tab(x){$('#ed').hidden=x!=1;$('#co').hidden=x!=2;$('#t1').className=x==1?'on':'';$('#t2').className=x==2?'on':''}
+$('#t1').onclick=()=>tab(1);$('#t2').onclick=()=>tab(2);
+$('#run').onclick=()=>{const src=c.value,I=analyze(src),lines=src.split('\n');marks={};I.forEach(x=>{if(marks[x.line]!='err')marks[x.line]=x.level});gut();
+const e=I.filter(x=>x.level=='err').length,w=I.length-e;
+$('#sum').innerHTML=!src.trim()?'Écris ou colle ton algorithme, puis touche « Vérifier ».':I.length?`<b>${e}</b> erreur(s), <b>${w}</b> avertissement(s). Corrige-les une par une, puis revérifie.`:'Aucune erreur détectée. Mais l\'analyseur ne vérifie pas la logique : fais ton tableau de suivi sur 3 cas (normal, mauvais, limite).';
+$('#res').innerHTML=I.map(x=>`<div class="iss ${x.level}"><div class="h"><b>Ligne ${x.line}</b><span>${x.level=='err'?'Erreur':'Attention'}</span></div><code>${esc((lines[x.line-1]||'').trim())}</code><p>${esc(x.what)}</p><p class="q">❓ ${esc(x.q)}</p><button data-g="${x.line}">Aller à la ligne</button><button data-n="${x.notion}">📖 Revoir : ${CARDS[x.notion][0]}</button></div>`).join('')};
+$('#res').onclick=e=>{const b=e.target;if(b.dataset.g){const l=+b.dataset.g,v=c.value.split('\n');let p=0;for(let i=0;i<l-1;i++)p+=v[i].length+1;c.focus();c.setSelectionRange(p,p+(v[l-1]||'').length);c.scrollTop=Math.max(0,(l-3)*20);window.scrollTo(0,0)}
+if(b.dataset.n){tab(2);const d=$('#k-'+b.dataset.n);document.querySelectorAll('details').forEach(x=>x.classList.remove('hl'));d.open=true;d.classList.add('hl');d.scrollIntoView({block:'center'})}};
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script></body></html>
